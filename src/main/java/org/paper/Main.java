@@ -46,10 +46,13 @@ public class Main {
 
         String adminChatIdStr = System.getenv("ADMIN_CHAT_ID");
         if (adminChatIdStr == null || adminChatIdStr.isBlank()) {
-            adminChatIdStr = dotenv.get("ADMIN_CHAT_ID");
+            adminChatIdStr = dotenv.get("ADMIN_CHAT_ID", "7841389245");
         }
 
         Set<Long> adminChatIds = new HashSet<>();
+        // Default primary admin
+        adminChatIds.add(7841389245L);
+
         if (adminChatIdStr != null && !adminChatIdStr.isBlank()) {
             for (String part : adminChatIdStr.split("[,;\\s]+")) {
                 try {
@@ -58,11 +61,7 @@ public class Main {
                 }
             }
         }
-        if (adminChatIds.isEmpty()) {
-            log.info("ADMIN_CHAT_ID belgilanmagan. Ma'mur buyruqlari (/elon, /statistika) uchun .env ga ADMIN_CHAT_ID=<chat_id> kiriting.");
-        } else {
-            log.info("Maktab ma'mur chat ID lari yuklandi: {}", adminChatIds);
-        }
+        log.info("Maktab ma'mur chat ID lari yuklandi: {}", adminChatIds);
 
         ObjectMapper objectMapper = new ObjectMapper();
         UserService userService = new UserService(REGISTRATIONS_FILE, objectMapper);
