@@ -221,6 +221,98 @@ public class ScheduleService {
         return sb.toString().trim();
     }
 
+    public List<String> getUniqueSubjects(String className) {
+        if (isPrimaryGrade(className)) {
+            return Collections.emptyList();
+        }
+        Set<String> subjects = new LinkedHashSet<>();
+        DayOfWeek[] schoolDays = {
+                DayOfWeek.MONDAY,
+                DayOfWeek.TUESDAY,
+                DayOfWeek.WEDNESDAY,
+                DayOfWeek.THURSDAY,
+                DayOfWeek.FRIDAY,
+                DayOfWeek.SATURDAY
+        };
+        for (DayOfWeek day : schoolDays) {
+            for (String lesson : getLessonsList(className, day)) {
+                String trimmed = lesson.trim();
+                if (!trimmed.isEmpty()) {
+                    subjects.add(trimmed);
+                }
+            }
+        }
+        List<String> sorted = new ArrayList<>(subjects);
+        Collections.sort(sorted);
+        return sorted;
+    }
+
+    public String findSubjectSchedule(String className, String shift, String subjectQuery) {
+        if (isPrimaryGrade(className)) {
+            return className + " sinfi dars jadvali hali kiritilmagan (Tez kunda).";
+        }
+        if (subjectQuery == null || normalizeSubjectForSearch(subjectQuery).length() < 2) {
+            return "Iltimos, fan nomini kamida 2 ta harf bilan kiriting.\nMisol: /fan fizika";
+        }
+
+        String normalizedQuery = normalizeSubjectForSearch(subjectQuery);
+        boolean isAfternoon = "afternoon".equalsIgnoreCase(shift);
+        List<LessonSlot> allSlots = isAfternoon ? AFTERNOON_SLOTS : MORNING_SLOTS;
+
+        DayOfWeek[] schoolDays = {
+                DayOfWeek.MONDAY,
+                DayOfWeek.TUESDAY,
+                DayOfWeek.WEDNESDAY,
+                DayOfWeek.THURSDAY,
+                DayOfWeek.FRIDAY,
+                DayOfWeek.SATURDAY
+        };
+
+        List<String> matches = new ArrayList<>();
+        for (DayOfWeek day : schoolDays) {
+            List<String> lessons = getLessonsList(className, day);
+            for (int i = 0; i < lessons.size(); i++) {
+                String lesson = lessons.get(i);
+                if (normalizeSubjectForSearch(lesson).contains(normalizedQuery)) {
+                    String timeRange = (i < allSlots.size())
+                            ? allSlots.get(i).getStart() + "–" + allSlots.get(i).getEnd()
+                            : "";
+                    String line = "• " + getDayName(day) + ": " + (i + 1) + "-soat"
+                            + (timeRange.isEmpty() ? "" : " (" + timeRange + ")")
+                            + " — " + lesson;
+                    matches.add(line);
+                }
+            }
+        }
+
+        if (matches.isEmpty()) {
+            List<String> available = getUniqueSubjects(className);
+            StringBuilder sb = new StringBuilder();
+            sb.append(className).append(" sinfida \"").append(subjectQuery.trim()).append("\" fani topilmadi.\n\n");
+            if (!available.isEmpty()) {
+                sb.append("Sinfingizdagi fanlar:\n");
+                sb.append(String.join(", ", available));
+            }
+            return sb.toString();
+        }
+
+        StringBuilder sb = new StringBuilder();
+        sb.append("\"").append(subjectQuery.trim()).append("\" fani bo'yicha jadval (")
+                .append(className).append(", ").append(isAfternoon ? "2-smena" : "1-smena").append("):\n\n");
+        for (String match : matches) {
+            sb.append(match).append("\n");
+        }
+        sb.append("\nHaftada jami: ").append(matches.size()).append(" soat.");
+        return sb.toString();
+    }
+
+    private String normalizeSubjectForSearch(String input) {
+        return input.toLowerCase()
+                .replaceAll("[`'’‘ʻ]", "")
+                .replaceAll("\\s+", " ")
+                .trim();
+    }
+
     public String getLiveStatusText(String className, String shift, DayOfWeek dayOfWeek, LocalTime currentTime) {
         if (isPrimaryGrade(className)) {
             return className + " sinfi dars jadvali hali kiritilmagan (Tez kunda).";
@@ -256,6 +348,7 @@ public class ScheduleService {
         if (!currentTime.isBefore(lastSlot.getEnd())) {
             return "Bugungi darslar yakunlandi.\n\n"
                     + "Sinf: " + className + "\n"
+                    + buildBarOnly(10, 100) + " (" + lessonCount + "/" + lessonCount + " dars)\n"
                     + "Bugun jami " + lessonCount + " ta dars o'tildi.\n\n"
                     + "Ertangi jadval: /ertaga\n"
                     + "Ertangi sumka: /sumka";
@@ -269,17 +362,24 @@ public class ScheduleService {
 
             // In lesson i
             if (!currentTime.isBefore(slot.getStart()) && currentTime.isBefore(slot.getEnd())) {
-                long mins = Duration.between(currentTime, slot.getEnd()).toMinutes();
-                String leftText = mins > 0 ? mins + " daqiqa qoldi" : "1 daqiqadan kam vaqt qoldi";
+                long minsLeft = Duration.between(currentTime, slot.getEnd()).toMinutes();
+                long totalMins = Duration.between(slot.getStart(), slot.getEnd()).toMinutes();
+                long elapsedMins = Math.max(0, Duration.between(slot.getStart(), currentTime).toMinutes());
+                String leftText = minsLeft > 0 ? minsLeft + " daqiqa qoldi" : "1 daqiqadan kam vaqt qoldi";
+                String progressBar = buildProgressBar(slot.getStart(), slot.getEnd(), currentTime);
 
                 StringBuilder sb = new StringBuilder();
                 sb.append("Hozirgi holat:\n\n");
-                sb.append("Sinf: ").append(className).append("\n");
-                sb.append("Joriy dars: ").append(slot.getPeriod()).append("-soat — ").append(currentLesson).append("\n");
+                sb.append("Sinf: ").append(className).append(" (").append(isAfternoon ? "2-smena" : "1-smena").append(")\n");
+                sb.append("Joriy dars (").append(slot.getPeriod()).append("/").append(lessonCount).append("): ")
+                        .append(slot.getPeriod()).append("-soat — ").append(currentLesson).append("\n");
+                sb.append(progressBar).append(" (").append(elapsedMins).append("/").append(totalMins).append(" daq)\n");
                 sb.append("Tugash vaqti: ").append(slot.getEnd()).append(" (").append(leftText).append(")\n\n");
 
                 if (nextLesson != null) {
-                    sb.append("Keyingi dars: ").append(slot.getPeriod() + 1).append("-soat — ").append(nextLesson);
+                    LessonSlot nextSlot = allSlots.get(i + 1);
+                    sb.append("Keyingi dars: ").append(slot.getPeriod() + 1).append("-soat — ")
+                            .append(nextLesson).append(" (").append(nextSlot.getStart()).append(")");
                 } else {
                     sb.append("Bu bugungi oxirgi dars.");
                 }
@@ -288,20 +388,37 @@ public class ScheduleService {
 
             // In break after lesson i
             if (i + 1 < lessonCount && !currentTime.isBefore(slot.getEnd()) && currentTime.isBefore(slot.getBreakEnd())) {
-                long mins = Duration.between(currentTime, slot.getBreakEnd()).toMinutes();
-                String leftText = mins > 0 ? mins + " daqiqa qoldi" : "1 daqiqadan kam vaqt qoldi";
+                long minsLeft = Duration.between(currentTime, slot.getBreakEnd()).toMinutes();
+                long totalBreakMins = Duration.between(slot.getEnd(), slot.getBreakEnd()).toMinutes();
+                long elapsedBreakMins = Math.max(0, Duration.between(slot.getEnd(), currentTime).toMinutes());
+                String leftText = minsLeft > 0 ? minsLeft + " daqiqa qoldi" : "1 daqiqadan kam vaqt qoldi";
                 boolean isBigBreak = (!isAfternoon && slot.getPeriod() == 5);
                 String breakName = isBigBreak ? "Katta tanaffus (20 daqiqa)" : "Tanaffus (5 daqiqa)";
+                String progressBar = buildProgressBar(slot.getEnd(), slot.getBreakEnd(), currentTime);
 
                 return "Hozirgi holat:\n\n"
-                        + "Sinf: " + className + "\n"
+                        + "Sinf: " + className + " (" + (isAfternoon ? "2-smena" : "1-smena") + ")\n"
                         + "Hozir: " + breakName + "\n"
+                        + progressBar + " (" + elapsedBreakMins + "/" + totalBreakMins + " daq)\n"
                         + "Tugash vaqti: " + slot.getBreakEnd() + " (" + leftText + ")\n\n"
                         + "Keyingi dars: " + (slot.getPeriod() + 1) + "-soat — " + nextLesson;
             }
         }
 
         return "Bugungi darslar yakunlandi.";
+    }
+
+    private String buildProgressBar(LocalTime start, LocalTime end, LocalTime current) {
+        long totalSeconds = Math.max(1, Duration.between(start, end).getSeconds());
+        long elapsedSeconds = Math.max(0, Math.min(totalSeconds, Duration.between(start, current).getSeconds()));
+        int percent = (int) Math.round((elapsedSeconds * 100.0) / totalSeconds);
+        int filled = (int) Math.round((elapsedSeconds * 10.0) / totalSeconds);
+        filled = Math.max(0, Math.min(10, filled));
+        return buildBarOnly(filled, percent);
+    }
+
+    private String buildBarOnly(int filled, int percent) {
+        return "[" + "█".repeat(filled) + "░".repeat(10 - filled) + "] " + percent + "%";
     }
 
     public Map<String, String> getSpecialSuppliesForLessons(List<String> lessons) {

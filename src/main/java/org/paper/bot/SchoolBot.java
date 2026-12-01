@@ -293,6 +293,7 @@ public class SchoolBot extends TelegramLongPollingBot {
             case "/ertaga" -> handleScheduleCommand(chatId, "tomorrow");
             case "/hafta", "/haftalik" -> handleScheduleCommand(chatId, "week");
             case "/hozir", "/status", "/live" -> handleLiveStatusCommand(chatId, null);
+            case "/fan", "/subject" -> handleSubjectSearchCommand(chatId, text);
             case "/sumka", "/backpack" -> handleBackpackCommand(chatId, null, "tomorrow");
             case "/eslatma", "/testeslatma" -> handlePreviewReminderCommand(chatId);
             case "/sinf", "/profil" -> handleClassInfoCommand(chatId);
@@ -314,6 +315,7 @@ public class SchoolBot extends TelegramLongPollingBot {
                 ? "Siz ulangan sinf: " + profile.getClassName() + " (" + profile.getShiftDisplayName() + ")\n\n"
                 + "Asosiy buyruqlar:\n"
                 + "/hozir - Hozirgi dars holati\n"
+                + "/fan - Fan bo'yicha qidirish\n"
                 + "/sumka - Ertangi sumka anjomlari\n"
                 + "/eslatma - Ertangi kun kechki eslatmasi\n"
                 + "/jadval - Dars jadvali\n"
@@ -368,6 +370,58 @@ public class SchoolBot extends TelegramLongPollingBot {
             editMessage(chatId, editMessageId, liveText, markup);
         } else {
             sendMessage(chatId, liveText, markup);
+        }
+    }
+
+    private void handleSubjectSearchCommand(Long chatId, String text) {
+        UserProfile profile = userService.getProfile(chatId);
+        if (profile == null) {
+            sendMessage(chatId, "Sinf tanlanmagan. Iltimos, avval /register orqali sinfingizni tanlang.");
+            return;
+        }
+
+        String[] parts = text.trim().split("\\s+", 2);
+        if (parts.length < 2 || parts[1].isBlank()) {
+            sendSubjectPicker(chatId, null, profile);
+            return;
+        }
+
+        String result = scheduleService.findSubjectSchedule(profile.getClassName(), profile.getShift(), parts[1]);
+        InlineKeyboardMarkup markup = new InlineKeyboardMarkup();
+        markup.setKeyboard(List.of(List.of(
+                createButton("Barcha fanlar", "fan_menu"),
+                createButton("Haftalik jadval", "sch_day:week")
+        )));
+        sendMessage(chatId, result, markup);
+    }
+
+    private void sendSubjectPicker(Long chatId, Integer editMessageId, UserProfile profile) {
+        List<String> subjects = scheduleService.getUniqueSubjects(profile.getClassName());
+        if (subjects.isEmpty()) {
+            sendMessage(chatId, profile.getClassName() + " sinfi uchun fanlar ro'yxati topilmadi.");
+            return;
+        }
+
+        String prompt = profile.getClassName() + " sinfi — Fan bo'yicha qidirish:\n\n"
+                + "Fan nomini yozing (masalan: /fan fizika) yoki quyidagilardan birini tanlang:";
+
+        InlineKeyboardMarkup markup = new InlineKeyboardMarkup();
+        List<List<InlineKeyboardButton>> rows = new ArrayList<>();
+        for (int i = 0; i < subjects.size(); i += 2) {
+            List<InlineKeyboardButton> row = new ArrayList<>();
+            row.add(createButton(subjects.get(i), "fan_idx:" + i));
+            if (i + 1 < subjects.size()) {
+                row.add(createButton(subjects.get(i + 1), "fan_idx:" + (i + 1)));
+            }
+            rows.add(row);
+        }
+        rows.add(List.of(createButton("Dars jadvali", "sch_day:today")));
+        markup.setKeyboard(rows);
+
+        if (editMessageId != null) {
+            editMessage(chatId, editMessageId, prompt, markup);
+        } else {
+            sendMessage(chatId, prompt, markup);
         }
     }
 
@@ -638,6 +692,7 @@ public class SchoolBot extends TelegramLongPollingBot {
         sb.append("Buyruqlar ro'yxati:\n\n")
                 .append("/jadval - Dars jadvalini ko'rish\n")
                 .append("/hozir - Hozirgi dars holati va vaqt hisobi\n")
+                .append("/fan <nomi> - Fanning haftalik kunlari va vaqtlari\n")
                 .append("/sumka - Ertangi darslar va sumka anjomlari\n")
                 .append("/eslatma - Ertangi kun kechki eslatmasini olish\n")
                 .append("/bugun - Bugungi darslar\n")
@@ -747,6 +802,34 @@ public class SchoolBot extends TelegramLongPollingBot {
             sendScheduleMessage(chatId, messageId, profile.getClassName(), dayOption);
         } else if (data.equals("live_refresh") || data.equals("sch_live")) {
             handleLiveStatusCommand(chatId, messageId);
+        } else if (data.equals("fan_menu")) {
+            UserProfile profile = userService.getProfile(chatId);
+            if (profile == null) {
+                editMessage(chatId, messageId, "Iltimos, avval /register orqali sinfingizni tanlang.", null);
+            } else {
+                sendSubjectPicker(chatId, messageId, profile);
+            }
+        } else if (data.startsWith("fan_idx:")) {
+            UserProfile profile = userService.getProfile(chatId);
+            if (profile == null) {
+                editMessage(chatId, messageId, "Iltimos, avval /register orqali sinfingizni tanlang.", null);
+                return;
+            }
+            try {
+                int idx = Integer.parseInt(data.substring("fan_idx:".length()));
+                List<String> subjects = scheduleService.getUniqueSubjects(profile.getClassName());
+                if (idx >= 0 && idx < subjects.size()) {
+                    String result = scheduleService.findSubjectSchedule(
+                            profile.getClassName(), profile.getShift(), subjects.get(idx));
+                    InlineKeyboardMarkup markup = new InlineKeyboardMarkup();
+                    markup.setKeyboard(List.of(List.of(
+                            createButton("Barcha fanlar", "fan_menu"),
+                            createButton("Bugungi jadval", "sch_day:today")
+                    )));
+                    editMessage(chatId, messageId, result, markup);
+                }
+            } catch (NumberFormatException ignored) {
+            }
         } else if (data.startsWith("sumka_day:")) {
             String dayOption = data.substring("sumka_day:".length());
             handleBackpackCommand(chatId, messageId, dayOption);

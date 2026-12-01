@@ -114,4 +114,46 @@ class ScheduleServiceTest {
         // Sunday target should return null as no school on Sunday
         assertNull(scheduleService.getEveningReminderText("7-A", "morning", DayOfWeek.SUNDAY));
     }
+
+    @Test
+    void testLiveStatusProgressBars() {
+        // 08:20 in 08:00-08:45 (20/45 min -> 44%)
+        String lessonStatus = scheduleService.getLiveStatusText("8-A", "morning", DayOfWeek.MONDAY, LocalTime.of(8, 20));
+        assertTrue(lessonStatus.contains("44%"));
+        assertTrue(lessonStatus.contains("20/45 daq"));
+        assertTrue(lessonStatus.contains("█"));
+        assertTrue(lessonStatus.contains("░"));
+        assertTrue(lessonStatus.contains("Keyingi dars: 2-soat"));
+
+        // 08:48 in 08:45-08:50 (3/5 min -> 60%)
+        String breakStatus = scheduleService.getLiveStatusText("8-A", "morning", DayOfWeek.MONDAY, LocalTime.of(8, 48));
+        assertTrue(breakStatus.contains("60%"));
+        assertTrue(breakStatus.contains("3/5 daq"));
+
+        // After school -> 100%
+        String doneStatus = scheduleService.getLiveStatusText("8-A", "morning", DayOfWeek.MONDAY, LocalTime.of(13, 30));
+        assertTrue(doneStatus.contains("100%"));
+    }
+
+    @Test
+    void testFindSubjectScheduleAndUniqueSubjects() {
+        List<String> subjects = scheduleService.getUniqueSubjects("8-A");
+        assertFalse(subjects.isEmpty());
+        assertTrue(subjects.contains("Fizika"));
+
+        String fizikaResult = scheduleService.findSubjectSchedule("8-A", "morning", "fizika");
+        assertTrue(fizikaResult.contains("Payshanba"));
+        assertTrue(fizikaResult.contains("Juma"));
+        assertTrue(fizikaResult.contains("Haftada jami: 2 soat"));
+
+        // Apostrophe normalization: "ozbekiston" should match "O`zbekiston tarixi"
+        String historyResult = scheduleService.findSubjectSchedule("8-A", "morning", "ozbekiston");
+        assertTrue(historyResult.contains("Juma"));
+        assertTrue(historyResult.contains("Shanba"));
+
+        // Not found should show available subjects
+        String missingResult = scheduleService.findSubjectSchedule("8-A", "morning", "astronomia");
+        assertTrue(missingResult.contains("topilmadi"));
+        assertTrue(missingResult.contains("Sinfingizdagi fanlar"));
+    }
 }
