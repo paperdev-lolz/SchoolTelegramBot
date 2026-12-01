@@ -156,4 +156,39 @@ class ScheduleServiceTest {
         assertTrue(missingResult.contains("topilmadi"));
         assertTrue(missingResult.contains("Sinfingizdagi fanlar"));
     }
+
+    @Test
+    void testSubjectAliases() {
+        String jtarResult = scheduleService.findSubjectSchedule("8-A", "morning", "jtar");
+        assertTrue(jtarResult.contains("Jismoniy tarbiya"));
+        assertFalse(jtarResult.contains("Jaxon tarixi"));
+
+        String jtarixiResult = scheduleService.findSubjectSchedule("8-A", "morning", "jtarixi");
+        assertTrue(jtarixiResult.contains("Jaxon tarixi"));
+
+        String jahonResult = scheduleService.findSubjectSchedule("8-A", "morning", "jahon");
+        assertTrue(jahonResult.contains("Jaxon tarixi"));
+
+        String otarixiResult = scheduleService.findSubjectSchedule("8-A", "morning", "otarixi");
+        assertTrue(otarixiResult.contains("O`zbekiston tarixi"));
+
+        String uzResult = scheduleService.findSubjectSchedule("8-A", "morning", "uz");
+        assertTrue(uzResult.contains("Ona tili"));
+
+        String momResult = scheduleService.findSubjectSchedule("8-A", "morning", "mom");
+        assertTrue(momResult.contains("Ona tili"));
+
+        String moooomResult = scheduleService.findSubjectSchedule("8-A", "morning", "Moooom");
+        assertTrue(moooomResult.contains("Ona tili"));
+
+        String enResult = scheduleService.findSubjectSchedule("8-A", "morning", "en");
+        assertTrue(enResult.contains("Ingliz tili"));
+
+        String ruResult = scheduleService.findSubjectSchedule("8-A", "morning", "ru");
+        assertTrue(ruResult.contains("Rus tili"));
+
+        String mathResult = scheduleService.findSubjectSchedule("8-A", "morning", "math");
+        assertTrue(mathResult.contains("Algebra"));
+        assertTrue(mathResult.contains("Geometriya"));
+    }
 }

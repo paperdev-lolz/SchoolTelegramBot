@@ -29,6 +29,39 @@ public class ScheduleService {
 
     private static final Pattern CLASS_INPUT_PATTERN = Pattern.compile("^/?(?:class_)?([1-9]|1[0-1])[- ]?([a-dA-Dа-яА-Я])$");
 
+    private static final Map<String, List<String>> SUBJECT_ALIASES = Map.ofEntries(
+            Map.entry("jtar", List.of("jismoniy tarbiya")),
+            Map.entry("jt", List.of("jismoniy tarbiya")),
+            Map.entry("jism", List.of("jismoniy tarbiya")),
+            Map.entry("fizra", List.of("jismoniy tarbiya")),
+            Map.entry("sport", List.of("jismoniy tarbiya")),
+            Map.entry("jtarixi", List.of("jaxon tarixi")),
+            Map.entry("jtarix", List.of("jaxon tarixi")),
+            Map.entry("otarixi", List.of("ozbekiston tarixi")),
+            Map.entry("otarix", List.of("ozbekiston tarixi")),
+            Map.entry("oztarixi", List.of("ozbekiston tarixi")),
+            Map.entry("oztarix", List.of("ozbekiston tarixi")),
+            Map.entry("uztarix", List.of("ozbekiston tarixi")),
+            Map.entry("uztarixi", List.of("ozbekiston tarixi")),
+            Map.entry("uz", List.of("ona tili")),
+            Map.entry("onatili", List.of("ona tili")),
+            Map.entry("en", List.of("ingliz tili")),
+            Map.entry("eng", List.of("ingliz tili")),
+            Map.entry("ing", List.of("ingliz tili")),
+            Map.entry("ru", List.of("rus tili")),
+            Map.entry("de", List.of("nemis tili")),
+            Map.entry("nem", List.of("nemis tili")),
+            Map.entry("it", List.of("informatika")),
+            Map.entry("math", List.of("matematika", "algebra", "geometriya")),
+            Map.entry("mat", List.of("matematika", "algebra", "geometriya")),
+            Map.entry("matem", List.of("matematika", "algebra", "geometriya")),
+            Map.entry("rasm", List.of("tasviriy sanat")),
+            Map.entry("izo", List.of("tasviriy sanat")),
+            Map.entry("mehnat", List.of("texnologiya")),
+            Map.entry("nvt", List.of("chyot")),
+            Map.entry("biznes", List.of("tadbirkorlik"))
+    );
+
     private static final Map<DayOfWeek, String> UZBEK_DAYS = Map.of(
             DayOfWeek.MONDAY, "Dushanba",
             DayOfWeek.TUESDAY, "Seshanba",
@@ -273,7 +306,7 @@ public class ScheduleService {
             List<String> lessons = getLessonsList(className, day);
             for (int i = 0; i < lessons.size(); i++) {
                 String lesson = lessons.get(i);
-                if (normalizeSubjectForSearch(lesson).contains(normalizedQuery)) {
+                if (matchesSubjectQuery(lesson, normalizedQuery)) {
                     String timeRange = (i < allSlots.size())
                             ? allSlots.get(i).getStart() + "–" + allSlots.get(i).getEnd()
                             : "";
@@ -304,6 +337,28 @@ public class ScheduleService {
         }
         sb.append("\nHaftada jami: ").append(matches.size()).append(" soat.");
         return sb.toString();
+    }
+
+    private boolean matchesSubjectQuery(String lesson, String normalizedQuery) {
+        String normalizedLesson = normalizeSubjectForSearch(lesson);
+        if (normalizedLesson.contains(normalizedQuery)) {
+            return true;
+        }
+        if (normalizedLesson.replace('x', 'h').contains(normalizedQuery.replace('x', 'h'))) {
+            return true;
+        }
+        if (normalizedQuery.matches("^mo+m$")) {
+            return normalizedLesson.contains("ona tili");
+        }
+        List<String> aliasTargets = SUBJECT_ALIASES.get(normalizedQuery);
+        if (aliasTargets != null) {
+            for (String target : aliasTargets) {
+                if (normalizedLesson.contains(target)) {
+                    return true;
+                }
+            }
+        }
+        return false;
     }
 
     private String normalizeSubjectForSearch(String input) {
