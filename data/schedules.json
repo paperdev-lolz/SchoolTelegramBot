@@ -52,7 +52,7 @@
       "Kelajak soati",
       "Ona tili",
       "Adabiyot",
-      "Iqtisod / Geografiya",
+      "Iqtisodiyot",
       "Algebra",
       "Jismoniy tarbiya"
     ],
@@ -67,13 +67,12 @@
       "Algebra",
       "Tarbiya",
       "Informatika",
-      "Davlat va huquq asoslari",
-      "Ingliz tili",
-      "Rus tili"
+      "Rus tili",
+      "Ingliz tili"
     ],
     "Thursday": [
       "Ona tili",
-      "Kimyo",
+      "Davlat va huquq asoslari",
       "Ingliz tili",
       "Adabiyot",
       "O`zbekiston tarixi",
@@ -84,7 +83,8 @@
       "Jismoniy tarbiya",
       "Fizika",
       "Jaxon tarixi",
-      "Biologiya"
+      "Biologiya",
+      "Kimyo"
     ],
     "Saturday": [
       "O`zbekiston tarixi",
